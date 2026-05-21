@@ -3,18 +3,20 @@ package org.example;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.*;
 
 public class Main {
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) throws InterruptedException, ExecutionException {
         String[] texts = new String[25];
-        List<Thread> threads = new ArrayList<>();
+        List<Future<Integer>> futures = new ArrayList<>();
+        final ExecutorService threadPool = Executors.newFixedThreadPool(25);
         for (int i = 0; i < texts.length; i++) {
             texts[i] = generateText("aab", 30_000);
         }
 
         long startTs = System.currentTimeMillis(); // start time
         for (String text : texts) {
-            Runnable runnable = () -> {
+            Callable<Integer> callable = () -> {
                 int maxSize = 0;
                 for (int i = 0; i < text.length(); i++) {
                     for (int j = 0; j < text.length(); j++) {
@@ -34,17 +36,25 @@ public class Main {
                     }
                 }
                 System.out.println(text.substring(0, 100) + " -> " + maxSize);
+                return maxSize;
             };
-            Thread thread = new Thread(runnable);
-            threads.add(thread);
-            thread.start();
+            Future<Integer> task = threadPool.submit(callable);
+            futures.add(task);
         }
 
-        for (Thread thread : threads) {
-            thread.join();
+        int absoluteMax = 0;
+        for (Future<Integer> future : futures) {
+            int threadMaxSize = future.get();
+
+            if (threadMaxSize > absoluteMax) {
+                absoluteMax = threadMaxSize;
+            }
         }
+
         long endTs = System.currentTimeMillis(); // end time
         System.out.println("Time: " + (endTs - startTs) + "ms");
+        System.out.println("Max size: " +  absoluteMax);
+        threadPool.shutdown();
     }
 
     public static String generateText(String letters, int length) {
